@@ -1,0 +1,5 @@
+{
+  "status": "landed",
+  "files": ["schema-dump.sql"],
+  "summary": "Censused the deployed Cute City D1 database schema via d1-query.py. Retrieved all 12 tables (_cf_KV, audit_events, d1_migrations, district_overrides, ledger, newsletter_signups, newsletter_tokens, portfolio_projects, posts, releases, site_settings, sqlite_sequence) with full column definitions, and all 14 indexes (8 user-defined + 6 auto-generated unique indexes). Schema dump stored verbatim in schema-dump.sql with sha256 e16c58718727fec85c7fb66e976c069b4be84678c50863b92a7a706ca7087c67. Table count: 12."
+}
