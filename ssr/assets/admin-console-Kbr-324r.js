@@ -73,7 +73,7 @@ function districtWeather(district) {
 }
 var districts = [
 	d("first-address", "The First Address", "open", "/", "The welcoming gate and three residents.", 40, 150, 150, 44),
-	d("release-desk", "Release Desk", "open", "/releases", "Signed builds of Noter.", 220, 130, 120, 40),
+	d("release-desk", "Release Desk", "open", "/releases", "Signed builds of Noter / Percyphon.", 220, 130, 120, 40),
 	d("harbor", "Baby Pirate Harbour", "open", "/city/harbor", "The docks. Smaller crews, louder flags.", 380, 150, 170, 50),
 	d("krampus", "Krampus Express", "open", "/city/krampus", "The transit & cultural district.", 560, 140, 140, 46),
 	d("library", "Anna's Library", "rumour", "", "A reading room, rumoured open soon.", 730, 120, 190, 38),

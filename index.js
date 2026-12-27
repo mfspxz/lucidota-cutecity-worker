@@ -2,6 +2,7 @@ globalThis.__VINEXT_LAZY_CHUNKS__ = ["assets/image-DfCc0bye.js","assets/link-BN7
 import * as __viteRscAsyncHooks from "node:async_hooks";
 import { AsyncLocalStorage as AsyncLocalStorage$1 } from "node:async_hooks";
 import assetsManifest from "./__vite_rsc_assets_manifest.js";
+import { handleRebuildPage } from "./rebuild-pages.js";
 import "node:fs";
 import "node:path";
 
@@ -9,13 +10,32 @@ import "node:path";
 // the build VM, so the 11 __publicFiles live in the CUTE_CITY_ASSETS KV
 // namespace. ASSETS-first so a future proper deploy just works.
 async function fetchPublicAsset(path, request, env) {
-	if (env?.ASSETS) return env.ASSETS.fetch(new Request(new URL(path, request.url)));
+	// 2026-11-23 CC-14: content-hashed bundle assets (assets/<name>-<8-char hash>.css|js,
+	// e.g. site-665d8457.css, admin-console-BbEh7MyD.js) are immutable by construction —
+	// a content change mints a new URL — so they carry a 1-year immutable cache policy.
+	// 2026-11-23 CC-14 (scene restore): unhashed public images are mutable by name
+	// (a re-upload can replace the bytes under the same URL), so they get a sane
+	// 1-day cache — long enough to kill the Lighthouse "efficient cache lifetimes"
+	// finding, short enough that a replaced image is never pinned for a year.
+	// Other unhashed public files keep no Cache-Control here.
+	const hashedAsset = /^assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:css|js)$/.test(path.startsWith("/") ? path.slice(1) : path);
+	const publicImage = /\.(?:png|webp|jpe?g|gif|svg|ico|avif)$/.test(path);
+	const cacheControl = hashedAsset ? "public, max-age=31536000, immutable" : publicImage ? "public, max-age=86400" : null;
+	if (env?.ASSETS) {
+		const res = await env.ASSETS.fetch(new Request(new URL(path, request.url)));
+		if (!cacheControl || !res.ok) return res;
+		const wrapped = new Response(res.body, res);
+		wrapped.headers.set("Cache-Control", cacheControl);
+		return wrapped;
+	}
 	if (env?.CUTE_CITY_ASSETS) {
 		const key = path.startsWith("/") ? path.slice(1) : path;
 		const buf = await env.CUTE_CITY_ASSETS.get(key, { type: "arrayBuffer" });
 		if (!buf) return new Response("Not found", { status: 404 });
 		const ct = key.endsWith(".svg") ? "image/svg+xml" : key.endsWith(".png") ? "image/png" : key.endsWith(".js") ? "text/javascript; charset=utf-8" : key.endsWith(".css") ? "text/css; charset=utf-8" : key.endsWith(".ico") ? "image/x-icon" : key.endsWith(".jpg") || key.endsWith(".jpeg") ? "image/jpeg" : key.endsWith(".webp") ? "image/webp" : key.endsWith(".webmanifest") ? "application/manifest+json" : key.endsWith(".json") ? "application/json" : key.endsWith(".txt") ? "text/plain; charset=utf-8" : "application/octet-stream"; // 2026-11-23: full content-type map (was svg/png only, so KV-served JS/CSS arrived as octet-stream and browsers refused them)
-		return new Response(buf, { headers: { "content-type": ct } });
+		const headers = { "content-type": ct };
+		if (cacheControl) headers["cache-control"] = cacheControl;
+		return new Response(buf, { headers });
 	}
 	return new Response("No asset store bound", { status: 503 });
 }
@@ -14700,7 +14720,7 @@ var defaultSiteContent = {
 		},
 		{
 			question: "What has actually shipped?",
-			answer: "Right now: this website, as a living beta. Noter is in packaging, not shipped. Anything not marked SHIPPED with evidence has not shipped."
+			answer: "Right now: this website, as a living beta. Noter/Percyphon is in packaging, not shipped. Anything not marked SHIPPED with evidence has not shipped."
 		},
 		{
 			question: "What do SHIPPED, BETA, LAB, ARCHIVE and COMING SOON mean?",
@@ -14772,12 +14792,12 @@ var defaultSiteContent = {
 		}
 	],
 	privacyBody: "The newsletter desk stores the email you submit, the time you consented, and the page that sent you. It does not need your legal name, precise location, contacts, or a behavioural profile.",
-	privacyUse: "We use that address for Cute City and Noter release mail. We do not sell it. Every dispatch will include a way out.",
+	privacyUse: "We use that address for Cute City and Noter/Percyphon release mail. We do not sell it. Every dispatch will include a way out.",
 	privacyNote: "LAUNCH DRAFT · formal policy and contact coordinates arrive before broad distribution.",
 	accessibilityBody: "Every hidden hotspot is also a keyboard-focusable button. Motion follows reduced-motion settings. The civic windows work without finding pixels.",
 	accessibilityContact: "If anything here prevents entry, report the obstacle. “That’s the art” is not an accessibility strategy.",
 	comingSoon: [
-		"Noter public release",
+		"Noter / Percyphon public release",
 		"Source mirrors and signed downloads",
 		"Another block of Cute City",
 		"Field trials for actual temporary cities"
@@ -14973,7 +14993,7 @@ var seedPosts = [{
 		"",
 		"## What doesn't exist yet (and won't pretend to)",
 		"",
-		"[Noter](/releases) is in packaging, not shipped. When there is a real public repository and a verifiable release, it gets linked from the Release Desk — and not one minute before.",
+		"[Noter / Percyphon](/releases) is in packaging, not shipped. When there is a real public repository and a verifiable release, it gets linked from the Release Desk — and not one minute before.",
 		"",
 		"> FOSS or it didn't happen.",
 		"",
@@ -15047,7 +15067,7 @@ var seedProjects = [{
 	sortOrder: 10
 }, {
 	slug: "noter",
-	title: "Noter — field notebook",
+	title: "Noter / Percyphon — field notebook",
 	status: "LAB",
 	visibility: "public",
 	summary: "A tiny, private, offline-first field notebook that remembers without reporting you.",
@@ -15135,7 +15155,7 @@ function districtWeather(district) {
 }
 var districts = [
 	d("first-address", "The First Address", "open", "/", "The welcoming gate and three residents.", 40, 150, 150, 44),
-	d("release-desk", "Release Desk", "open", "/releases", "Signed builds of Noter.", 220, 130, 120, 40),
+	d("release-desk", "Release Desk", "open", "/releases", "Signed builds of Noter / Percyphon.", 220, 130, 120, 40),
 	d("harbor", "Baby Pirate Harbour", "open", "/city/harbor", "The docks. Smaller crews, louder flags.", 380, 150, 170, 50),
 	d("krampus", "Krampus Express", "open", "/city/krampus", "The transit & cultural district.", 560, 140, 140, 46),
 	d("library", "Anna's Library", "rumour", "", "A reading room, rumoured open soon.", 730, 120, 190, 38),
@@ -15675,7 +15695,7 @@ async function AboutPage() {
 				/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)("p", { children: "The website is a city because the work is a city: software, stories, tools and places that share an address. Most of the map is still under mist. Streets open when they work, not before — and everything carries an honest status rather than a launch-day promise." }),
 				/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsxs)("p", { children: [
 					"The first public piece is ",
-					/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)("strong", { children: "Noter" }),
+					/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)("strong", { children: "Noter / Percyphon" }),
 					": a tiny, private, offline-first field notebook that remembers without reporting you. When its source, releases and signatures are real, they get linked here — not before."
 				] }),
 				/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsxs)("p", {
@@ -15736,42 +15756,142 @@ async function AccessibilityPage() {
 	});
 }
 //#endregion
-//#region app/chatgpt-auth.ts
-var USER_EMAIL_HEADER = "oai-authenticated-user-email";
-var USER_FULL_NAME_HEADER = "oai-authenticated-user-full-name";
-var USER_FULL_NAME_ENCODING_HEADER = "oai-authenticated-user-full-name-encoding";
-var PERCENT_ENCODED_UTF8 = "percent-encoded-utf-8";
-var SIGN_IN_PATH = "/signin-with-chatgpt";
-var SIGN_OUT_PATH = "/signout-with-chatgpt";
-var CALLBACK_PATH = "/callback";
-async function getChatGPTUser() {
-	const requestHeaders = await headers();
-	let email = requestHeaders.get(USER_EMAIL_HEADER);
-	if (!email && process.env.CUTE_CITY_LOCAL_ADMIN_EMAIL) email = process.env.CUTE_CITY_LOCAL_ADMIN_EMAIL;
-	if (!email) return null;
-	const encodedFullName = requestHeaders.get(USER_FULL_NAME_HEADER);
-	const fullName = encodedFullName && requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8 ? safeDecodeURIComponent(encodedFullName) : null;
+//#region app/access-auth.ts
+var ACCESS_JWT_HEADER = "cf-access-jwt-assertion";
+var ACCESS_LOGOUT_PATH = "/cdn-cgi/access/logout";
+var JWKS_CACHE_TTL_MS = 10 * 60 * 1e3;
+var accessJwksCache = {
+	url: null,
+	keysByKid: null,
+	fetchedAt: 0
+};
+function normalizeTeamOrigin(teamDomain) {
+	if (!teamDomain) return null;
+	let value = String(teamDomain).trim();
+	if (!value) return null;
+	if (!/^https?:\/\//i.test(value)) value = `https://${value}`;
+	try {
+		const url = new URL(value);
+		if (url.protocol !== "https:") return null;
+		return url.origin;
+	} catch {
+		return null;
+	}
+}
+function accessConfig() {
+	const teamOrigin = normalizeTeamOrigin(process.env.CF_ACCESS_TEAM_DOMAIN);
+	const aud = (process.env.CF_ACCESS_AUD ?? "").trim();
+	if (!teamOrigin || !aud) return null;
 	return {
-		displayName: fullName ?? email,
-		email,
+		teamOrigin,
+		aud,
+		jwksUrl: (process.env.CF_ACCESS_JWKS_URL ?? "").trim() || `${teamOrigin}/cdn-cgi/access/certs`
+	};
+}
+function decodeBase64Url(value) {
+	const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+	const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+	const binary = atob(padded);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	return bytes;
+}
+function decodeJwtJsonPart(value) {
+	return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+async function fetchAccessKeys(jwksUrl) {
+	const response = await fetch(jwksUrl, { headers: { accept: "application/json" } });
+	if (!response.ok) return null;
+	const body = await response.json();
+	if (!body || !Array.isArray(body.keys)) return null;
+	const keysByKid = /* @__PURE__ */ new Map();
+	for (const jwk of body.keys) {
+		if (!jwk || jwk.kty !== "RSA" || typeof jwk.kid !== "string") continue;
+		try {
+			const key = await crypto.subtle.importKey("jwk", jwk, {
+				name: "RSASSA-PKCS1-v1_5",
+				hash: "SHA-256"
+			}, false, ["verify"]);
+			keysByKid.set(jwk.kid, key);
+		} catch {}
+	}
+	return keysByKid.size > 0 ? keysByKid : null;
+}
+async function getAccessVerificationKey(jwksUrl, kid, nowMs) {
+	const cacheFresh = accessJwksCache.url === jwksUrl && accessJwksCache.keysByKid && nowMs - accessJwksCache.fetchedAt < JWKS_CACHE_TTL_MS;
+	if (cacheFresh && accessJwksCache.keysByKid.has(kid)) return accessJwksCache.keysByKid.get(kid);
+	try {
+		const keysByKid = await fetchAccessKeys(jwksUrl);
+		if (keysByKid) accessJwksCache = {
+			url: jwksUrl,
+			keysByKid,
+			fetchedAt: nowMs
+		};
+	} catch {}
+	if (accessJwksCache.url === jwksUrl && accessJwksCache.keysByKid) return accessJwksCache.keysByKid.get(kid) ?? null;
+	return null;
+}
+async function verifyAccessJwt(token, config, nowMs = Date.now()) {
+	try {
+		if (!token || !config || !config.teamOrigin || !config.aud) return null;
+		const parts = String(token).split(".");
+		if (parts.length !== 3) return null;
+		const header = decodeJwtJsonPart(parts[0]);
+		if (!header || header.alg !== "RS256" || typeof header.kid !== "string") return null;
+		const payload = decodeJwtJsonPart(parts[1]);
+		if (!payload || typeof payload !== "object") return null;
+		const jwksUrl = config.jwksUrl || `${config.teamOrigin}/cdn-cgi/access/certs`;
+		const key = await getAccessVerificationKey(jwksUrl, header.kid, nowMs);
+		if (!key) return null;
+		const signingInput = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+		const signature = decodeBase64Url(parts[2]);
+		if (!await crypto.subtle.verify({ name: "RSASSA-PKCS1-v1_5" }, key, signature, signingInput)) return null;
+		const nowSeconds = Math.floor(nowMs / 1e3);
+		if (payload.iss !== config.teamOrigin) return null;
+		const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+		if (!audiences.includes(config.aud)) return null;
+		if (typeof payload.exp !== "number" || payload.exp <= nowSeconds) return null;
+		if (typeof payload.nbf === "number" && payload.nbf > nowSeconds) return null;
+		if (typeof payload.email !== "string" || !payload.email) return null;
+		return payload;
+	} catch {
+		return null;
+	}
+}
+async function getAccessUser() {
+	const config = accessConfig();
+	if (!config) return null;
+	const requestHeaders = await headers();
+	const token = requestHeaders.get(ACCESS_JWT_HEADER);
+	if (!token) return null;
+	const payload = await verifyAccessJwt(token, config);
+	if (!payload) return null;
+	const fullName = typeof payload.name === "string" && payload.name ? payload.name : null;
+	return {
+		displayName: fullName ?? payload.email,
+		email: payload.email,
 		fullName
 	};
 }
-async function requireChatGPTUser(returnTo) {
-	const user = await getChatGPTUser();
+async function requireAccessUser(returnTo) {
+	const user = await getAccessUser();
 	if (user) return user;
-	redirect(chatGPTSignInPath(returnTo));
+	if (!accessConfig()) notFound();
+	redirect(await accessSignInPath(returnTo));
 }
-function chatGPTSignInPath(returnTo) {
+async function accessSignInPath(returnTo) {
+	const config = accessConfig();
+	const requestHeaders = await headers();
+	const host = requestHeaders.get("host") ?? "cutecity.cc";
 	const safeReturnTo = safeRelativeReturnPath(returnTo);
-	return `${SIGN_IN_PATH}?return_to=${encodeURIComponent(safeReturnTo)}`;
+	if (!config) return safeReturnTo;
+	return `${config.teamOrigin}/cdn-cgi/access/login/${host}?redirect_url=${encodeURIComponent(safeReturnTo)}`;
 }
-function chatGPTSignOutPath(returnTo = "/") {
-	const safeReturnTo = safeRelativeReturnPath(returnTo);
-	return `${SIGN_OUT_PATH}?return_to=${encodeURIComponent(safeReturnTo)}`;
+function accessSignOutPath() {
+	return ACCESS_LOGOUT_PATH;
 }
 function safeRelativeReturnPath(value) {
-	if (!value.startsWith("/") || value.startsWith("//")) return "/";
+	if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
 	let url;
 	try {
 		url = new URL(value, "https://app.local");
@@ -15779,30 +15899,20 @@ function safeRelativeReturnPath(value) {
 		return "/";
 	}
 	if (url.origin !== "https://app.local") return "/";
-	if (isReservedAuthPath(url.pathname)) return "/";
+	if (url.pathname.startsWith("/cdn-cgi/")) return "/";
 	return `${url.pathname}${url.search}${url.hash}`;
-}
-function isReservedAuthPath(pathname) {
-	return pathname === SIGN_IN_PATH || pathname === SIGN_OUT_PATH || pathname === CALLBACK_PATH;
-}
-function safeDecodeURIComponent(value) {
-	try {
-		return decodeURIComponent(value);
-	} catch {
-		return null;
-	}
 }
 //#endregion
 //#region lib/admin-auth.ts
 var allowedAdminEmails = () => new Set((process.env.CUTE_CITY_ADMIN_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
 var isAdmin = (user) => Boolean(user && allowedAdminEmails().has(user.email.toLowerCase()));
 async function requireAdminPage(returnTo = "/admin") {
-	const user = await requireChatGPTUser(returnTo);
+	const user = await requireAccessUser(returnTo);
 	if (!isAdmin(user)) notFound();
 	return user;
 }
 async function requireAdminApi() {
-	const user = await getChatGPTUser();
+	const user = await getAccessUser();
 	return isAdmin(user) ? user : null;
 }
 function isSameOrigin(request) {
@@ -15839,7 +15949,7 @@ async function AdminPage() {
 	return /* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)(AdminConsole, {
 		initial: await getAdminSnapshot(),
 		operator: user.displayName,
-		signOutHref: chatGPTSignOutPath("/")
+		signOutHref: accessSignOutPath()
 	});
 }
 //#endregion
@@ -16842,7 +16952,7 @@ async function ReleasesPage() {
 					children: "RELEASE DESK · DISTRIBUTION LEDGER"
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)("h1", { children: "TAKE THE NOTEBOOK." }),
-				/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)("p", { children: "Every build channel for Noter and its honest status. A platform is downloadable only when a real, published, HTTPS artifact backs it. Signed artifacts and checksums appear here — not mystery binaries." }),
+				/* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)("p", { children: "Every build channel for Noter / Percyphon and its honest status. A platform is downloadable only when a real, published, HTTPS artifact backs it. Signed artifacts and checksums appear here — not mystery binaries." }),
 				!anyLive ? /* @__PURE__ */ (0, import_jsx_runtime_react_server.jsx)("p", {
 					className: "releases-none",
 					children: "No verified public build is live yet. The desk is packaging. Ask Miss Information Boots to write you when the first door opens."
@@ -18655,15 +18765,25 @@ var __configHeaders = [{
 }];
 var __publicFiles = new Set([
 	"/cute-city-hero.png",
+	"/cute-city-hero-1200.webp",
 	"/cute-city-map.png",
+	"/cute-city-map-1200.webp",
 	"/cute-city-og.png",
 	"/favicon.svg",
 	"/file.svg",
 	"/globe.svg",
 	"/krampus-express.png",
+	"/krampus-express-800.webp",
+	"/krampus-express-1200.webp",
 	"/lucidotas-void.png",
+	"/machine-001-cabinet.webp",
+	"/machine-001-skidz-on-the-block.jpg",
+	"/stadium-arcade-downs-venue-concept-01.jpg",
 	"/miss-information-boots-closeup.png",
+	"/miss-information-boots-closeup-800.webp",
 	"/noter-field-journal.png",
+	"/noter-field-journal-800.webp",
+	"/noter-field-journal-1200.webp",
 	"/window.svg",
 	"/favicon.ico",
 	"/apple-touch-icon.png",
@@ -18681,7 +18801,9 @@ var __publicFiles = new Set([
 	"/assets/link-BN7SVEil.js",
 	"/assets/nav-groups-DwZpTsMj.js",
 	"/assets/page-lT6DWi82.js",
-	"/assets/rolldown-runtime-S-ySWqyJ.js"
+	"/assets/rolldown-runtime-S-ySWqyJ.js",
+	"/assets/site-6fb686e3.css",
+	"/assets/client-c525f83c.js"
 ]); // 2026-11-23: icons + client-bundle paths added so the KV store can serve them the moment the files exist in it (bundle files themselves are unrecovered; see cutecity-production evidence CC-ASSET-FIX)
 var __allowedOrigins = [];
 var __expireTime = 31536e3;
@@ -19047,7 +19169,7 @@ async function handleRequest(request, env, ctx) {
 /** Cloudflare Worker entry point for the vinext-starter template. */
 function withSecurityHeaders(res, request) {
 	const h = new Headers(res.headers);
-	h.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; form-action 'self'");
+	h.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; frame-src https://play.cutecity.cc; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self' data:; form-action 'self'");
 	h.set("x-content-type-options", "nosniff");
 	h.set("x-frame-options", "DENY");
 	h.set("referrer-policy", "strict-origin-when-cross-origin");
@@ -19061,8 +19183,104 @@ function withSecurityHeaders(res, request) {
 }
 //#endregion
 //#region \0virtual:cloudflare/worker-entry
+// 2026-11-23 CC-13: bounded public render endpoint for the psw-arts-crafts
+// organelle (park-send-wreck/crates/psw-arts-crafts). Faithful JS port of its
+// two pure, idempotent, ReadOnly ops — render_map and render_receipt_count.
+// No exec, no filesystem, no network, no mutation: input JSON in, SVG out.
+// The Rust source escapes entity ids for & and < before interpolation into
+// <title>; no script element is ever generated. Responses additionally carry
+// a sandbox CSP so a served SVG can never execute script in this origin.
+const ARTS_MAX_BODY_BYTES = 65536;
+const ARTS_MAX_ENTITIES = 1000;
+const ARTS_MAX_ID_CHARS = 128;
+const ARTS_MAX_COUNT = 1000000;
+function artsSecurityHeaders(request, contentType) {
+	const headers = {
+		"content-type": contentType,
+		"content-security-policy": "default-src 'none'; sandbox",
+		"x-content-type-options": "nosniff",
+		"x-frame-options": "DENY",
+		"referrer-policy": "strict-origin-when-cross-origin",
+		"permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+		"cache-control": "no-store"
+	};
+	if ((request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "")) === "https") headers["strict-transport-security"] = "max-age=31536000; includeSubDomains";
+	return headers;
+}
+function artsJsonError(request, status, message) {
+	return new Response(JSON.stringify({ error: message }), { status, headers: artsSecurityHeaders(request, "application/json; charset=utf-8") });
+}
+function artsRenderMap(entities, selBox) {
+	let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="400" height="400">`;
+	s += `<rect x="0" y="0" width="100" height="100" fill="#0b0e14"/>`;
+	for (let i = 0; i <= 100; i += 10) {
+		s += `<line x1="${i}" y1="0" x2="${i}" y2="100" stroke="#1c2333" stroke-width="0.3"/>`;
+		s += `<line x1="0" y1="${i}" x2="100" y2="${i}" stroke="#1c2333" stroke-width="0.3"/>`;
+	}
+	if (selBox) {
+		const [x0, y0, x1, y1] = selBox;
+		s += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="none" stroke="#7dd3fc" stroke-width="0.8" stroke-dasharray="2,1"/>`;
+	}
+	for (const e of entities) {
+		const fill = e.quarantined ? "#f43f5e" : e.selected ? "#7dd3fc" : "#94a3b8";
+		const stroke = e.quarantined ? "#fecdd3" : "none";
+		const title = e.id.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+		s += `<circle cx="${e.x}" cy="${e.y}" r="1.6" fill="${fill}" stroke="${stroke}" stroke-width="0.4"><title>${title}</title></circle>`;
+	}
+	s += "</svg>";
+	return s;
+}
+function artsRenderReceiptCount(count) {
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 40"><text x="10" y="25" font-family="monospace" font-size="14" fill="#e2e8f0">receipts: ${count}</text></svg>`;
+}
+function artsFiniteNumber(v) {
+	return typeof v === "number" && Number.isFinite(v);
+}
+async function handleArtsRender(request, url) {
+	if (request.method !== "POST") return artsJsonError(request, 405, "method not allowed: POST only");
+	const declared = Number(request.headers.get("content-length") ?? "0");
+	if (Number.isFinite(declared) && declared > ARTS_MAX_BODY_BYTES) return artsJsonError(request, 413, "body too large");
+	const raw = await request.text();
+	if (raw.length > ARTS_MAX_BODY_BYTES) return artsJsonError(request, 413, "body too large");
+	let input;
+	try {
+		input = JSON.parse(raw);
+	} catch {
+		return artsJsonError(request, 400, "invalid JSON body");
+	}
+	if (!input || typeof input !== "object" || Array.isArray(input)) return artsJsonError(request, 400, "JSON object body required");
+	let svg;
+	if (url.pathname === "/api/arts/render-receipt-count") {
+		if (!Number.isInteger(input.count) || input.count < 0 || input.count > ARTS_MAX_COUNT) return artsJsonError(request, 400, "count must be an integer 0.." + ARTS_MAX_COUNT);
+		svg = artsRenderReceiptCount(input.count);
+	} else {
+		const rawEntities = input.entities ?? [];
+		if (!Array.isArray(rawEntities)) return artsJsonError(request, 400, "entities must be an array");
+		if (rawEntities.length > ARTS_MAX_ENTITIES) return artsJsonError(request, 400, "too many entities (max " + ARTS_MAX_ENTITIES + ")");
+		const entities = [];
+		for (const e of rawEntities) {
+			if (!e || typeof e !== "object" || Array.isArray(e)) return artsJsonError(request, 400, "each entity must be an object");
+			if (typeof e.id !== "string" || e.id.length > ARTS_MAX_ID_CHARS) return artsJsonError(request, 400, "entity.id must be a string of at most " + ARTS_MAX_ID_CHARS + " chars");
+			if (e.x !== void 0 && !artsFiniteNumber(e.x)) return artsJsonError(request, 400, "entity.x must be a finite number");
+			if (e.y !== void 0 && !artsFiniteNumber(e.y)) return artsJsonError(request, 400, "entity.y must be a finite number");
+			if (e.quarantined !== void 0 && typeof e.quarantined !== "boolean") return artsJsonError(request, 400, "entity.quarantined must be a boolean");
+			if (e.selected !== void 0 && typeof e.selected !== "boolean") return artsJsonError(request, 400, "entity.selected must be a boolean");
+			entities.push({ id: e.id, x: e.x ?? 0, y: e.y ?? 0, quarantined: e.quarantined ?? false, selected: e.selected ?? false });
+		}
+		const rawBox = input.sel_box ?? input.box ?? null;
+		let selBox = null;
+		if (rawBox !== null) {
+			if (!Array.isArray(rawBox) || rawBox.length !== 4 || !rawBox.every(artsFiniteNumber)) return artsJsonError(request, 400, "sel_box/box must be [x0,y0,x1,y1] of finite numbers");
+			selBox = rawBox;
+		}
+		svg = artsRenderMap(entities, selBox);
+	}
+	return new Response(svg, { status: 200, headers: artsSecurityHeaders(request, "image/svg+xml; charset=utf-8") });
+}
 var worker_entry_default = { async fetch(request, env, ctx) {
 	const url = new URL(request.url);
+	if (url.pathname === "/api/arts/render-map" || url.pathname === "/api/arts/render-receipt-count") return handleArtsRender(request, url);
+	if (url.pathname.startsWith("/api/arts/")) return artsJsonError(request, 404, "unknown arts endpoint");
 	if (url.pathname === "/health") return withSecurityHeaders(Response.json({
 		status: "ok",
 		ts: (/* @__PURE__ */ new Date()).toISOString()
@@ -19091,6 +19309,10 @@ var worker_entry_default = { async fetch(request, env, ctx) {
 			})).response();
 		}
 	}, [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES]), request);
+	if (request.method === "GET" || request.method === "HEAD") {
+		const rebuiltPage = handleRebuildPage(url.pathname);
+		if (rebuiltPage) return withSecurityHeaders(rebuiltPage, request);
+	}
 	return withSecurityHeaders(await app_router_entry_default.fetch(request, env, ctx), request);
 } };
 //#endregion

@@ -587,7 +587,7 @@ function CityExperience({ content, releases }) {
 							unoptimized: true
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "device-stamp",
-							children: ["NOTER", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "NOTER FIELD UNIT" })]
+							children: ["NOTER", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "PERCYPHON FIELD UNIT" })]
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
 						className: "journal-paper",
